@@ -38,10 +38,10 @@ REST = 'https://api.github.com'
 LABEL = 'radar-report'
 
 CLAIM = re.compile(
-    r"(i'?d like to (work|take|pick)|i would like to (work|take)|can i (work|take|pick)|"
+    r"(\bi(?:'?d| would)(?: \w+)? like to (?:work|take|pick|(?:open|submit|send) (?:a |the )?(?:\w+ )?(?:pr|pull request|fix|patch)\b)|can i (work|take|pick)|"
     r"i('ll| will) (work|take|pick|submit|open)|assign (it |this )?(to )?me|i'?m working on|"
     r"i am working on|working on (a|this|it) |opened a pr|submitted a (fix|pr)|"
-    r"i have (a fix|submitted|opened)|have this working locally|happy to (send|open|submit) a pr|"
+    r"i have (a fix|submitted|opened)|\b(?<!do )i(?: \w+)? have (?:a |the )?(?:fix|pr|patch) in mind\b|have this working locally|happy to (send|open|submit) a pr|"
     r"#?self-assign|/assign\b|(^|\s)/(take|claim)\b|take (this|it) on|"
     r"\b(fix|pr|patch)\b.{0,60}\b(ready|prepared)\b)",
     re.I)

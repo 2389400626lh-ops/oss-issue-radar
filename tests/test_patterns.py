@@ -22,6 +22,7 @@ class ClaimPatternTests(unittest.TestCase):
     def test_claim_phrases_match(self):
         self.assert_claims([
             "I'd like to work on this",
+            "Id like to take this",
             "I would like to take this one",
             "Can I take this one?",
             "/take",
@@ -31,6 +32,11 @@ class ClaimPatternTests(unittest.TestCase):
             "I have a fix ready",
             "happy to open a PR",
             "happy to send a PR",
+            "I would really like to open a PR on this",
+            "I'd like to submit a PR",
+            "I would like to send a pull request",
+            "I already have a fix in mind",
+            "I have a fix in mind",
             # Typographic apostrophe, mapped by normalize().
             "I’ll work on this",
         ])
@@ -38,6 +44,8 @@ class ClaimPatternTests(unittest.TestCase):
     def test_non_claim_phrases_do_not_match(self):
         self.assert_no_claim([
             "I'd like to know why this fails",
+            "I would really like to know why this fails",
+            "Does anyone have a fix in mind?",
             "Can someone take a look?",
             "Thanks for reporting this",
             "This looks like a duplicate of #12",
@@ -72,6 +80,8 @@ class ReporterWillFixPatternTests(unittest.TestCase):
     def test_other_phrases_do_not_match(self):
         self.assert_no_match([
             "I'd like to know why this fails",
+            "I would really like to know why this fails",
+            "Does anyone have a fix in mind?",
             "Can someone take a look?",
             "A PR would be welcome from anyone",
             "Thanks, fixed in #12",

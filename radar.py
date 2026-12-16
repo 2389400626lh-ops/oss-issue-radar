@@ -165,7 +165,7 @@ def rest(token, method, path, body=None):
         return json.load(resp)
 
 
-def skip_reason(issue, cfg):
+def skip_reason(issue, cfg, exclude_labels=()):
     """Return why an issue is not a candidate, or None if it is one."""
     if (issue['author'] or {}).get('login', '').endswith('[bot]'):
         return 'bot'
@@ -186,30 +186,34 @@ def skip_reason(issue, cfg):
     if any(CLAIM.search(normalize(c['body'])) for c in issue['comments']['nodes']):
         return 'claimed'
     labels = {l['name'].lower() for l in issue['labels']['nodes']}
-    if labels & {l.lower() for l in cfg.get('exclude_labels', [])}:
+    excluded = {l.lower() for l in cfg.get('exclude_labels', [])}
+    excluded.update(l.lower() for l in (exclude_labels or ()))
+    if labels & excluded:
         return 'excluded label'
     return None
 
 
 def watch_entries(cfg):
-    """Yield (repo, labels, lookback_days) for each watchlist entry.
+    """Yield (repo, labels, lookback_days, exclude_labels) for each watchlist entry.
 
     An entry is either "owner/name" (every new issue) or an object with
-    "repo" and "labels" (only issues carrying one of those labels). Large
-    projects use labels so only issues meant for outside contributors appear.
+    "repo" and optional "labels", "lookback_days", and "exclude_labels".
+    Large projects use labels so only issues meant for outside contributors
+    appear, and entry-level exclude_labels are added to the global list.
     """
     for entry in cfg['repos']:
         if isinstance(entry, str):
-            yield entry, None, cfg['lookback_days']
+            yield entry, None, cfg['lookback_days'], ()
         else:
             yield (entry['repo'], entry.get('labels') or None,
-                   entry.get('lookback_days', cfg.get('labelled_lookback_days', cfg['lookback_days'])))
+                   entry.get('lookback_days', cfg.get('labelled_lookback_days', cfg['lookback_days'])),
+                   entry.get('exclude_labels') or ())
 
 
 def find_candidates(token, cfg, seen):
     now = datetime.now(timezone.utc)
     found = []
-    for full, labels, days in watch_entries(cfg):
+    for full, labels, days, exclude_labels in watch_entries(cfg):
         since = (now - timedelta(days=days)).isoformat()
         owner, name = full.split('/')
         try:
@@ -221,7 +225,7 @@ def find_candidates(token, cfg, seen):
             # filterBy.since matches updates too; keep only recently created issues.
             if issue['createdAt'] < since or issue['url'] in seen:
                 continue
-            reason = skip_reason(issue, cfg)
+            reason = skip_reason(issue, cfg, exclude_labels)
             if reason:
                 print(f'  skip {full}#{issue["number"]} ({reason})', file=sys.stderr)
                 continue
@@ -338,7 +342,7 @@ def main():
     cfg = resolve_watchlist(os.environ.get('WATCHLIST') or 'watchlist.json')
 
     # Remember a little longer than the longest lookback, so nothing is reported twice.
-    days = max(d for _, _, d in watch_entries(cfg)) + 2
+    days = max(d for _, _, d, _ in watch_entries(cfg)) + 2
     seen, still_open = past_reports(token, repo, days) if repo else (set(), [])
 
     candidates = find_candidates(token, cfg, seen)

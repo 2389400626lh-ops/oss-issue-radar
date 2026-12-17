@@ -141,6 +141,12 @@ query($owner: String!, $name: String!, $since: DateTime!, $labels: [String!]) {
         }
       }
     }
+    pullRequests(states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: DESC}) {
+      nodes {
+        author { login }
+        createdAt
+      }
+    }
   }
 }
 """
@@ -186,9 +192,14 @@ def rest(token, method, path, body=None):
         return json.load(resp)
 
 
-def skip_reason(issue, cfg, exclude_labels=()):
+def _parse_iso(ts):
+    return datetime.fromisoformat(ts.replace('Z', '+00:00'))
+
+
+def skip_reason(issue, cfg, exclude_labels=(), open_prs=()):
     """Return why an issue is not a candidate, or None if it is one."""
-    if (issue['author'] or {}).get('login', '').endswith('[bot]'):
+    author = (issue['author'] or {}).get('login', '')
+    if author.endswith('[bot]'):
         return 'bot'
     if issue['assignees']['totalCount']:
         return 'assigned'
@@ -200,6 +211,15 @@ def skip_reason(issue, cfg, exclude_labels=()):
                 and (source.get('state') == 'OPEN'
                      or event.get('willCloseTarget') is True)):
             return 'has PR'
+    if author and open_prs and issue.get('createdAt'):
+        issue_time = _parse_iso(issue['createdAt'])
+        author_lower = author.lower()
+        for pr in open_prs:
+            pr_author = ((pr.get('author') or {}).get('login') or '').lower()
+            pr_created = pr.get('createdAt')
+            if pr_author == author_lower and pr_created:
+                if abs(issue_time - _parse_iso(pr_created)) <= timedelta(days=1):
+                    return 'author has an open PR'
     if REPORTER_WILL_FIX.search(normalize(issue['body'])):
         return 'reporter will fix'
     if TRACKER.match(issue['title']):
@@ -242,11 +262,13 @@ def find_candidates(token, cfg, seen):
         except Exception as e:  # one bad repo should not stop the run
             print(f'warning: {full}: {e}', file=sys.stderr)
             continue
-        for issue in issues['repository']['issues']['nodes']:
+        repo_data = issues['repository']
+        open_prs = (repo_data.get('pullRequests') or {}).get('nodes') or []
+        for issue in repo_data['issues']['nodes']:
             # filterBy.since matches updates too; keep only recently created issues.
             if issue['createdAt'] < since or issue['url'] in seen:
                 continue
-            reason = skip_reason(issue, cfg, exclude_labels)
+            reason = skip_reason(issue, cfg, exclude_labels, open_prs)
             if reason:
                 print(f'  skip {full}#{issue["number"]} ({reason})', file=sys.stderr)
                 continue
